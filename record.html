@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>3D 拓扑系统</title>
+  <style> 
+    body { margin: 0; background: #000; overflow: hidden; } 
+    [id="3d-graph"] { width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; z-index: 1; }
+    #search-box { position: fixed; top: 10px; left: 10px; z-index: 10000; width: 260px; pointer-events: auto; }
+    #search { width: 100%; padding: 10px 32px 10px 12px; font-size: 13px; background: rgba(12,12,18,0.92); color: #f2f2f2; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; box-sizing: border-box; outline: none; transition: border-color 0.15s; }
+    #search:focus { border-color: #fff; box-shadow: none; }
+    #search-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; padding: 0; border: none; border-radius: 4px; background: transparent; color: rgba(255,255,255,0.55); font-size: 18px; line-height: 1; cursor: pointer; display: none; }
+    #search-clear:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    #suggestions { position: fixed; top: 52px; left: 10px; width: 260px; max-height: 280px; overflow-y: auto; z-index: 10001; display: none; pointer-events: auto; background: rgba(14,14,20,0.97); border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,0.55); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; }
+    #suggestions::-webkit-scrollbar { width: 6px; }
+    #suggestions::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 3px; }
+    .item { padding: 9px 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.06); transition: background 0.12s ease; }
+    .item:last-child { border-bottom: none; }
+    .item:hover { background: rgba(72,130,220,0.22); }
+    .item .id { display: block; font-size: 13px; color: #eee; line-height: 1.3; }
+    .item .type { display: block; margin-top: 2px; font-size: 11px; color: rgba(255,255,255,0.42); }
+    #legend { position: fixed; right: 10px; bottom: 10px; z-index: 110; width: 160px; padding: 10px 10px 8px; background: #0c0c0e; color: #fff; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; font-size: 11px; pointer-events: auto; max-height: calc(100vh - 20px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.18) transparent; box-sizing: border-box; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+    #legend::-webkit-scrollbar { width: 3px; }
+    #legend::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 2px; }
+    #legend .legend-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    #legend .title { font-weight: 600; font-size: 10px; letter-spacing: 0.1em; color: rgba(255,255,255,0.55); text-transform: uppercase; margin: 0; }
+    #legend .legend-toggle { width: 16px; height: 16px; border: none; background: transparent; color: rgba(255,255,255,0.45); font-size: 9px; line-height: 1; cursor: pointer; padding: 0; border-radius: 3px; }
+    #legend .legend-toggle:hover { color: #fff; background: rgba(255,255,255,0.08); }
+    #legend .hint { font-size: 9px; opacity: 0.45; margin-bottom: 6px; line-height: 1.3; color: rgba(255,255,255,0.55); }
+    #legend .legend-group { margin: 0; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); border-left: none; }
+    #legend .legend-group:last-child { border-bottom: none; padding-bottom: 2px; }
+    #legend .legend-group-title { display: flex; align-items: baseline; gap: 5px; padding: 0; margin: 0 0 3px; border: none; line-height: 1.25; }
+    #legend .legend-group-code { font-weight: 500; color: rgba(255,255,255,0.45); font-size: 10px; }
+    #legend .legend-group-name { font-weight: 700; color: #fff; font-size: 11px; }
+    #legend .row { display: flex; align-items: center; gap: 7px; margin: 0; padding: 2px 2px; white-space: nowrap; cursor: pointer; border-radius: 3px; transition: background 0.12s ease, opacity 0.15s ease; user-select: none; }
+    #legend .row:hover { background: rgba(255,255,255,0.06); }
+    #legend .row.off { opacity: 0.38; }
+    #legend .row.off .swatch { opacity: 0.3; }
+    #legend .row.off .name { text-decoration: line-through; opacity: 0.55; }
+    #legend .swatch { width: 7px; height: 7px; border-radius: 50%; border: none; flex: 0 0 auto; transition: opacity 0.15s ease; }
+    #legend .name { opacity: 1; font-size: 11px; color: rgba(255,255,255,0.88); font-weight: 400; }
+    #node-panel { position: fixed; top: 52px; left: 10px; z-index: 10000; width: 280px; max-height: calc(100vh - 62px); overflow-y: auto; padding: 14px 14px 12px; background: rgba(12,12,14,0.96); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,0.5); pointer-events: auto; display: none; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.2) transparent; box-sizing: border-box; }
+    #node-panel::-webkit-scrollbar { width: 4px; }
+    #node-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 2px; }
+    #node-panel .panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    #node-panel .panel-title { font-size: 12px; font-weight: 500; color: rgba(255,255,255,0.45); margin: 0; }
+    #node-panel .panel-toggle { width: 18px; height: 18px; border: none; background: transparent; color: rgba(255,255,255,0.4); font-size: 10px; line-height: 1; cursor: pointer; padding: 0; border-radius: 4px; }
+    #node-panel .panel-toggle:hover { color: #fff; background: rgba(255,255,255,0.08); }
+    #node-panel .panel-body.collapsed { display: none; }
+    #node-panel .panel-main-name { font-size: 15px; font-weight: 700; color: #fff; line-height: 1.35; word-break: break-word; margin: 0 0 8px; }
+    #node-panel .panel-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    #node-panel .panel-tag { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; font-size: 11px; color: rgba(255,255,255,0.65); line-height: 1.4; background: transparent; }
+    #node-panel .panel-count { font-size: 12px; color: rgba(255,255,255,0.4); margin: 0 0 10px; }
+    #node-panel .panel-divider { border: none; border-top: 1px solid rgba(255,255,255,0.08); margin: 0 0 6px; }
+    #node-panel .related-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 2px; cursor: pointer; border-radius: 6px; transition: background 0.12s ease; }
+    #node-panel .related-item:hover { background: rgba(255,255,255,0.05); }
+    #node-panel .related-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+    #node-panel .related-name { display: block; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.92); line-height: 1.35; word-break: break-word; }
+    #node-panel .related-type { display: block; margin-top: 2px; font-size: 11px; color: rgba(255,255,255,0.4); }
+    #node-panel .related-empty { font-size: 12px; color: rgba(255,255,255,0.35); padding: 8px 2px; }
+  </style>
+  <script src="lib/3d-force-graph.min.js"></script>
+  <script src="lib/d3.v7.min.js"></script>
+</head>
+
+<body>
+  <div id="search-box">
+    <input type="text" id="search" placeholder="搜索节点...">
+    <button id="search-clear" type="button" aria-label="清空搜索">×</button>
+    <div id="suggestions"></div>
+  </div>
+  <div id="legend" aria-label="Layer filter">
+    <div class="legend-header">
+      <div class="title">Layers</div>
+      <button class="legend-toggle" type="button" aria-label="折叠图例">▾</button>
+    </div>
+    <div class="hint">实线=追溯 · 虚线=父子</div>
+    <div id="legend-rows"></div>
+  </div>
+  <div id="node-panel" aria-label="关联节点">
+    <div class="panel-header">
+      <div class="panel-title">关联节点</div>
+      <button class="panel-toggle" type="button" aria-label="折叠面板">▾</button>
+    </div>
+    <div class="panel-body" id="panel-body">
+      <div class="panel-main-name" id="panel-node-name"></div>
+      <div class="panel-tags" id="panel-tags"></div>
+      <div class="panel-count" id="panel-count"></div>
+      <hr class="panel-divider">
+      <div id="panel-related-list"></div>
+    </div>
+  </div>
+  <div id="3d-graph"></div>
+
+  <script>
+    const container = document.getElementById('3d-graph');
+    const Graph = ForceGraph3D()(container)
+      .enableNavigationControls(true)
+      .enableNodeDrag(true)
+      .showNavInfo(false);
+    let highlightNode = null;
+
+    const LAYOUT = {
+      clusterScale: 50,
+      clusterMin: 100,
+    };
+
+    const CHARGE_HOLD = 0;
+    const LINK_SAME_END = 10;
+    const LINK_CROSS_END = 15;
+    const CENTER_HOLD = 0;
+
+    function randomPointInSphere(radius) {
+      const u = Math.random();
+      const v = Math.random();
+      const theta = 2 * Math.PI * u;
+      const phi = Math.acos(2 * v - 1);
+      const r = radius * Math.cbrt(Math.random());
+      return {
+        x: r * Math.sin(phi) * Math.cos(theta),
+        y: r * Math.sin(phi) * Math.sin(theta),
+        z: r * Math.cos(phi),
+      };
+    }
+
+    const LAYER_GROUPS = [
+      {
+        layer: 'L1_Requirement',
+        code: 'L1',
+        title: 'Requirement',
+        accent: '#E8A05A',
+        sublayers: [
+          { key: 'StakeholderRequirement', label: 'Stakeholder', color: '#E09A6A' },
+          { key: 'SystemRequirement', label: 'System', color: '#D4B85A' },
+          { key: 'HardwareRequirement', label: 'Hardware', color: '#8EC96A' },
+          { key: 'SoftwareRequirement', label: 'Software', color: '#4EC9A0' },
+        ],
+      },
+      {
+        layer: 'L2_SystemArchitecture',
+        code: 'L2',
+        title: 'System Architecture',
+        accent: '#4AB8B0',
+        sublayers: [
+          { key: 'FunctionalSystemArchitecture', label: 'Functional', color: '#5AB8E0' },
+          { key: 'LogicalSystemArchitecture', label: 'Logical', color: '#6A9AD0' },
+        ],
+      },
+      {
+        layer: 'L3_DomainArchitecture',
+        code: 'L3',
+        title: 'Domain Architecture',
+        accent: '#9A7AD8',
+        sublayers: [
+          { key: 'HardwareArchitecture', label: 'Hardware', color: '#7AB0D8' },
+          { key: 'SoftwareArchitecture', label: 'Software', color: '#A090E0' },
+        ],
+      },
+      {
+        layer: 'L4_DetailedDesign',
+        code: 'L4',
+        title: 'Detailed Design',
+        accent: '#E078B0',
+        sublayers: [
+          { key: 'HardwareDetailedDesign', label: 'Hardware', color: '#E088A0' },
+          { key: 'SoftwareDetailedDesign', label: 'Software', color: '#E0A0B8' },
+        ],
+      },
+    ];
+
+    const SUBLAYER_META = new Map();
+    const SUBLAYER_LIST = [];
+    LAYER_GROUPS.forEach(group => {
+      group.sublayers.forEach(sub => {
+        SUBLAYER_META.set(sub.key, { ...sub, layer: group.layer, groupTitle: group.title });
+        SUBLAYER_LIST.push(sub.key);
+      });
+    });
+
+    function sublayerLabel(key) {
+      return SUBLAYER_META.get(key)?.label || key;
+    }
+
+    function sublayerColor(key) {
+      return SUBLAYER_META.get(key)?.color || '#888888';
+    }
+
+    function seedSingleSphere(nodes) {
+      const n = nodes.length || 1;
+      const radius = Math.max(LAYOUT.clusterMin, LAYOUT.clusterScale * Math.cbrt(n));
+      nodes.forEach(node => {
+        const p = randomPointInSphere(radius);
+        node.x = p.x;
+        node.y = p.y;
+        node.z = p.z;
+        node.vx = node.vy = node.vz = 0;
+        node.fx = node.x;
+        node.fy = node.y;
+        node.fz = node.z;
+      });
+    }
+
+    function lockLayout(nodes, charge, center, link) {
+      nodes.forEach(n => {
+        n.vx = 0;
+        n.vy = 0;
+        n.vz = 0;
+        if (n.fx == null) {
+          n.fx = n.x;
+          n.fy = n.y;
+          n.fz = n.z;
+        }
+      });
+      if (charge) charge.strength(CHARGE_HOLD);
+      center.strength(CENTER_HOLD);
+      if (link) {
+        link
+          .distance(l => l.sameLayer ? LINK_SAME_END : LINK_CROSS_END)
+          .strength(l => l.sameLayer ? 0.9 : 0.75);
+      }
+    }
+
+    function relayoutNode(node) {
+      if (!node) return;
+      node.fx = node.x;
+      node.fy = node.y;
+      node.fz = node.z;
+      node.vx = node.vy = node.vz = 0;
+    }
+
+    const dragAnchor = new Map();
+    const springJobs = new Map();
+    const SPRING_MS = 720;
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function cancelSpring(id) {
+      const job = springJobs.get(id);
+      if (job != null) cancelAnimationFrame(job);
+      springJobs.delete(id);
+    }
+
+    function springBackNode(node, target) {
+      cancelSpring(node.id);
+      const from = { x: node.x || 0, y: node.y || 0, z: node.z || 0 };
+      const t0 = performance.now();
+      const step = () => {
+        const u = Math.min(1, (performance.now() - t0) / SPRING_MS);
+        const e = easeOutCubic(u);
+        node.x = from.x + (target.x - from.x) * e;
+        node.y = from.y + (target.y - from.y) * e;
+        node.z = from.z + (target.z - from.z) * e;
+        node.fx = node.x;
+        node.fy = node.y;
+        node.fz = node.z;
+        node.vx = node.vy = node.vz = 0;
+        if (node.fx != null) {
+          node.fx = node.x;
+          node.fy = node.y;
+          node.fz = node.z;
+        }
+        if (u < 1) {
+          springJobs.set(node.id, requestAnimationFrame(step));
+          return;
+        }
+        node.fx = node.fy = node.fz = null;
+        node.vx = node.vy = node.vz = 0;
+        springJobs.delete(node.id);
+        relayoutNode(node);
+        Graph.refresh();
+      };
+      springJobs.set(node.id, requestAnimationFrame(step));
+    }
+
+    const LINK_OPACITY = 0.75;
+    const NODE_OPACITY = 1;
+    const LINK_COLOR = '#c8c8d2';
+    const PARENT_LINK_COLOR = '#f0f0f5';
+
+    const RELATION_LABELS = {
+      satisfied_by: '满足',
+      allocated_to: '分配',
+      derives: '追溯',
+      depends_on: '依赖',
+      refines: '细化',
+      hosts: '托管',
+      implements: '实现',
+      parent_of: '包含',
+    };
+
+    function relationLabel(type) {
+      return RELATION_LABELS[type] || type || '';
+    }
+
+    function linkStrokeColor(link) {
+      return link.isParentOf ? PARENT_LINK_COLOR : LINK_COLOR;
+    }
+
+    // FIX: 细实线 + 真正虚线（禁止用球体拉长伪装）
+    const DASH_LEN = 4.5;
+    const GAP_LEN = 2.0;
+    const MAX_DASHES = 64;
+    const parentDashByKey = new Map();
+    let lineCtorCache = null;
+
+    function linkKey(link) {
+      const s = typeof link.source === 'object' ? link.source.id : link.source;
+      const t = typeof link.target === 'object' ? link.target.id : link.target;
+      return s + '→' + t;
+    }
+
+    function pairKey(a, b) {
+      return a < b ? a + '|' + b : b + '|' + a;
+    }
+
+    function captureLineConstructors() {
+      if (lineCtorCache) return lineCtorCache;
+      let sampleLine = null;
+      let GroupCtor = null;
+      Graph.scene().traverse(o => {
+        if (!GroupCtor && o.type === 'Group' && typeof o.add === 'function') GroupCtor = o.constructor;
+        if (!sampleLine && o.isLine && o.geometry && o.geometry.attributes && o.geometry.attributes.position && o.material) {
+          sampleLine = o;
+        }
+      });
+      if (!sampleLine) {
+        (Graph.graphData().links || []).some(l => {
+          const o = l.__lineObj || l.__threeObj;
+          if (o && o.isLine && o.geometry && o.material) { sampleLine = o; return true; }
+          return false;
+        });
+      }
+      if (!sampleLine || !GroupCtor) return null;
+      lineCtorCache = {
+        Group: GroupCtor,
+        Line: sampleLine.constructor,
+        BufferGeometry: sampleLine.geometry.constructor,
+        BufferAttribute: sampleLine.geometry.attributes.position.constructor,
+        materialProto: sampleLine.material,
+      };
+      return lineCtorCache;
+    }
+
+    function createParentDashObject() {
+      const ctors = captureLineConstructors();
+      if (!ctors) return null;
+      const root = new ctors.Group();
+      root.__parentDash = true;
+      root.frustumCulled = false;
+      for (let i = 0; i < MAX_DASHES; i++) {
+        const geo = new ctors.BufferGeometry();
+        geo.setAttribute('position', new ctors.BufferAttribute(new Float32Array(6), 3));
+        const mat = ctors.materialProto.clone();
+        mat.transparent = true;
+        mat.opacity = 0.95;
+        mat.depthWrite = false;
+        if (mat.color && mat.color.set) mat.color.set(PARENT_LINK_COLOR);
+        const seg = new ctors.Line(geo, mat);
+        seg.frustumCulled = false;
+        seg.visible = false;
+        root.add(seg);
+      }
+      return root;
+    }
+
+    function updateParentDashObject(obj, start, end) {
+      if (!obj || !obj.__parentDash || !obj.children || !start || !end) return;
+      const sx = start.x || 0, sy = start.y || 0, sz = start.z || 0;
+      const ex = end.x || 0, ey = end.y || 0, ez = end.z || 0;
+      const dx = ex - sx, dy = ey - sy, dz = ez - sz;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const period = DASH_LEN + GAP_LEN;
+      let i = 0;
+      for (let d = 0; d < len - 0.01 && i < obj.children.length; d += period, i++) {
+        const seg = obj.children[i];
+        const attr = seg.geometry && seg.geometry.attributes && seg.geometry.attributes.position;
+        if (!attr) continue;
+        const pos = attr.array;
+        const t0 = d / len;
+        const t1 = Math.min(1, (d + DASH_LEN) / len);
+        pos[0] = sx + dx * t0; pos[1] = sy + dy * t0; pos[2] = sz + dz * t0;
+        pos[3] = sx + dx * t1; pos[4] = sy + dy * t1; pos[5] = sz + dz * t1;
+        attr.needsUpdate = true;
+        if (seg.geometry.computeBoundingSphere) seg.geometry.computeBoundingSphere();
+        seg.visible = true;
+      }
+      for (; i < obj.children.length; i++) obj.children[i].visible = false;
+    }
+
+    function loadRawData() {
+      return Promise.all([
+        d3.csv("graph_nodes.csv"),
+        d3.csv("graph_edges.csv"),
+      ]).then(([nodeRows, edgeRows]) => ({ nodeRows, edgeRows }));
+    }
+
+    loadRawData().then(({ nodeRows, edgeRows }) => {
+      if (!nodeRows || !nodeRows.length) throw new Error("graph_nodes.csv 为空");
+      if (!edgeRows || !edgeRows.length) throw new Error("graph_edges.csv 为空");
+      const nodeMap = new Map();
+      const links = [];
+
+      nodeRows.forEach(row => {
+        const id = String(row.name || "").trim();
+        if (!id) return;
+        const layer = String(row.layer || "").trim();
+        const sublayer = String(row.sublayer || "").trim();
+        const type = String(row.object_type || "").trim();
+        const parentName = String(row.parent_name || "").trim();
+        if (!nodeMap.has(id)) {
+          nodeMap.set(id, {
+            id, type, layer, sublayer, parentName,
+            traceNeighbors: new Set(),
+            traceRelations: new Map(),
+            children: new Set(),
+          });
+        } else if (nodeMap.get(id).sublayer !== sublayer) {
+          console.warn(`节点 ${id} 子层冲突: 已有 "${nodeMap.get(id).sublayer}"，本行定义为 "${sublayer}"`);
+        }
+      });
+
+      edgeRows.forEach(row => {
+        const src = String(row.src_name || "").trim();
+        const tgt = String(row.tgt_name || "").trim();
+        const relationType = String(row.relation_type || "").trim();
+        if (!src || !tgt) return;
+        const srcNode = nodeMap.get(src);
+        const tgtNode = nodeMap.get(tgt);
+        if (!srcNode || !tgtNode) return;
+        const isParentOf = relationType === 'parent_of';
+        const sameLayer = !!srcNode.sublayer && srcNode.sublayer === tgtNode.sublayer;
+        links.push({
+          source: src,
+          target: tgt,
+          relationType,
+          isParentOf,
+          sameLayer,
+          layerType: srcNode.sublayer,
+          targetType: tgtNode.sublayer,
+        });
+        if (isParentOf) {
+          srcNode.children.add(tgt);
+        } else {
+          srcNode.traceNeighbors.add(tgt);
+          tgtNode.traceNeighbors.add(src);
+          srcNode.traceRelations.set(tgt, relationType);
+          tgtNode.traceRelations.set(src, relationType);
+        }
+      });
+
+      function buildParentPath(node) {
+        const path = [];
+        const seen = new Set([node.id]);
+        let parentName = node.parentName;
+        while (parentName && !seen.has(parentName)) {
+          seen.add(parentName);
+          const parent = nodeMap.get(parentName);
+          if (!parent) break;
+          path.unshift(parent);
+          parentName = parent.parentName;
+        }
+        return path;
+      }
+
+      function getVisibleNodeIds(node) {
+        if (!node) return null;
+        const ids = new Set([node.id]);
+        node.traceNeighbors.forEach(id => ids.add(id));
+        if (node.parentName) ids.add(node.parentName);
+        node.children.forEach(id => ids.add(id));
+        return ids;
+      }
+
+      const colorScale = sublayerColor;
+      const hiddenSublayers = new Set();
+
+      const legendRowsEl = document.getElementById('legend-rows');
+      if (legendRowsEl) {
+        legendRowsEl.innerHTML = LAYER_GROUPS.map(group => {
+          const rows = group.sublayers.map(sub => (
+            `<div class="row" data-sublayer="${String(sub.key).replace(/"/g, '&quot;')}" role="button" tabindex="0" aria-pressed="true">` +
+              `<span class="swatch" style="background:${sub.color}"></span>` +
+              `<span class="name">${sub.label}</span>` +
+            `</div>`
+          )).join('');
+          return (
+            `<div class="legend-group">` +
+              `<div class="legend-group-title">` +
+                `<span class="legend-group-code">${group.code}</span>` +
+                `<span class="legend-group-name">${group.title}</span>` +
+              `</div>` +
+              rows +
+            `</div>`
+          );
+        }).join('');
+      }
+
+      const legendEl = document.getElementById('legend');
+      const legendToggle = legendEl && legendEl.querySelector('.legend-toggle');
+      if (legendToggle && legendRowsEl) {
+        legendToggle.addEventListener('click', e => {
+          e.stopPropagation();
+          const collapsed = legendEl.classList.toggle('collapsed');
+          legendRowsEl.style.display = collapsed ? 'none' : '';
+          legendToggle.textContent = collapsed ? '▸' : '▾';
+          legendToggle.setAttribute('aria-label', collapsed ? '展开图例' : '折叠图例');
+        });
+        legendToggle.addEventListener('mousedown', e => e.stopPropagation());
+      }
+
+      // 无向父子边对，用于选中时隐藏并行追溯实线
+      const parentPairSet = new Set();
+      links.forEach(l => {
+        if (!l.isParentOf) return;
+        parentPairSet.add(pairKey(
+          typeof l.source === 'object' ? l.source.id : l.source,
+          typeof l.target === 'object' ? l.target.id : l.target
+        ));
+      });
+
+      const updateVisibility = () => {
+        const visibleIds = highlightNode ? getVisibleNodeIds(highlightNode) : null;
+        Graph.nodeVisibility(n => {
+          if (hiddenSublayers.has(n.sublayer)) return false;
+          if (!visibleIds) return true;
+          return visibleIds.has(n.id);
+        });
+        Graph.linkVisibility(l => {
+          const srcId = typeof l.source === 'object' ? l.source && l.source.id : l.source;
+          const tgtId = typeof l.target === 'object' ? l.target && l.target.id : l.target;
+          if (srcId == null || tgtId == null) return false;
+          const src = nodeMap.get(srcId);
+          const tgt = nodeMap.get(tgtId);
+          if (!src || !tgt) return false;
+          if (hiddenSublayers.has(src.sublayer) || hiddenSublayers.has(tgt.sublayer)) return false;
+          if (l.isParentOf) return false;
+          if (!highlightNode) return true;
+          if (srcId !== highlightNode.id && tgtId !== highlightNode.id) return false;
+          // 与父子边同端点的追溯边不画实线，只留虚线
+          if (parentPairSet.has(pairKey(srcId, tgtId))) return false;
+          return true;
+        });
+        Graph.refresh();
+        syncParentDashes();
+      };
+
+      function isParentLinkActive(link) {
+        if (!link || !link.isParentOf || !highlightNode) return false;
+        const srcId = typeof link.source === 'object' ? link.source && link.source.id : link.source;
+        const tgtId = typeof link.target === 'object' ? link.target && link.target.id : link.target;
+        if (srcId == null || tgtId == null) return false;
+        const src = nodeMap.get(srcId);
+        const tgt = nodeMap.get(tgtId);
+        if (!src || !tgt) return false;
+        if (hiddenSublayers.has(src.sublayer) || hiddenSublayers.has(tgt.sublayer)) return false;
+        return srcId === highlightNode.id || tgtId === highlightNode.id;
+      }
+
+      function syncParentDashes() {
+        if (!captureLineConstructors()) return;
+        const scene = Graph.scene();
+        const allLinks = Graph.graphData().links || [];
+        const activeKeys = new Set();
+        const parentPairs = new Set();
+
+        allLinks.forEach(link => {
+          if (link.isParentOf && link.__lineObj) link.__lineObj.visible = false;
+          if (!isParentLinkActive(link)) return;
+          const src = typeof link.source === 'object' ? link.source : nodeMap.get(link.source);
+          const tgt = typeof link.target === 'object' ? link.target : nodeMap.get(link.target);
+          if (!src || !tgt) return;
+          const key = linkKey(link);
+          activeKeys.add(key);
+          parentPairs.add(pairKey(src.id, tgt.id));
+          let obj = parentDashByKey.get(key);
+          if (!obj) {
+            obj = createParentDashObject();
+            if (!obj) return;
+            parentDashByKey.set(key, obj);
+            scene.add(obj);
+          }
+          obj.visible = true;
+          updateParentDashObject(obj, src, tgt);
+        });
+
+        // 同一对节点若已有父子虚线，隐藏并行追溯实线，避免虚线叠在实线上
+        if (highlightNode && parentPairs.size) {
+          allLinks.forEach(link => {
+            if (link.isParentOf || !link.__lineObj) return;
+            const s = typeof link.source === 'object' ? link.source.id : link.source;
+            const t = typeof link.target === 'object' ? link.target.id : link.target;
+            if (s == null || t == null) return;
+            if (!parentPairs.has(pairKey(s, t))) return;
+            if (s !== highlightNode.id && t !== highlightNode.id) return;
+            link.__lineObj.visible = false;
+          });
+        }
+
+        parentDashByKey.forEach((obj, key) => {
+          if (activeKeys.has(key)) return;
+          scene.remove(obj);
+          parentDashByKey.delete(key);
+        });
+      }
+
+      if (legendRowsEl) {
+        const toggleSublayer = (sublayer, row) => {
+          if (hiddenSublayers.has(sublayer)) {
+            hiddenSublayers.delete(sublayer);
+            row.classList.remove('off');
+            row.setAttribute('aria-pressed', 'true');
+          } else {
+            hiddenSublayers.add(sublayer);
+            row.classList.add('off');
+            row.setAttribute('aria-pressed', 'false');
+          }
+          updateVisibility();
+        };
+        legendRowsEl.addEventListener('click', e => {
+          const row = e.target.closest('.row');
+          if (!row) return;
+          e.stopPropagation();
+          const sublayer = row.getAttribute('data-sublayer');
+          if (sublayer) toggleSublayer(sublayer, row);
+        });
+        legendRowsEl.addEventListener('keydown', e => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          const row = e.target.closest('.row');
+          if (!row) return;
+          e.preventDefault();
+          const sublayer = row.getAttribute('data-sublayer');
+          if (sublayer) toggleSublayer(sublayer, row);
+        });
+        legendRowsEl.addEventListener('mousedown', e => e.stopPropagation());
+      }
+
+      const updateHighlight = () => updateVisibility();
+
+      const searchInput = document.getElementById('search');
+      const searchClear = document.getElementById('search-clear');
+      const sugDiv = document.getElementById('suggestions');
+      const nodePanel = document.getElementById('node-panel');
+      const panelBody = document.getElementById('panel-body');
+      const panelToggle = nodePanel.querySelector('.panel-toggle');
+      const panelNodeName = document.getElementById('panel-node-name');
+      const panelTags = document.getElementById('panel-tags');
+      const panelCount = document.getElementById('panel-count');
+      const panelRelatedList = document.getElementById('panel-related-list');
+
+      if (panelToggle && panelBody) {
+        panelToggle.addEventListener('click', e => {
+          e.stopPropagation();
+          const collapsed = panelBody.classList.toggle('collapsed');
+          panelToggle.textContent = collapsed ? '▸' : '▾';
+          panelToggle.setAttribute('aria-label', collapsed ? '展开面板' : '折叠面板');
+        });
+        panelToggle.addEventListener('mousedown', e => e.stopPropagation());
+      }
+
+      const nodeMetaText = (n) => {
+        if (!n) return '';
+        return [sublayerLabel(n.sublayer), n.type].filter(Boolean).join(' · ');
+      };
+
+      const renderNodeItem = (id) => {
+        const n = nodeMap.get(id);
+        const meta = nodeMetaText(n);
+        const dotColor = n ? colorScale(n.sublayer) : '#A9D18E';
+        return (
+          `<div class="related-item" data-node-id="${String(id).replace(/"/g, '&quot;')}" role="button" tabindex="0">` +
+            `<span class="related-dot" style="background:${dotColor}"></span>` +
+            `<div>` +
+              `<span class="related-name">${id}</span>` +
+              (meta ? `<span class="related-type">${meta}</span>` : '') +
+            `</div>` +
+          `</div>`
+        );
+      };
+
+      const collectRelatedIds = (node) => {
+        const ids = new Set();
+        if (node.parentName && nodeMap.has(node.parentName)) ids.add(node.parentName);
+        (node.children || []).forEach(id => ids.add(id));
+        (node.traceNeighbors || []).forEach(id => ids.add(id));
+        return Array.from(ids).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+      };
+
+      const updateNodePanel = (node) => {
+        if (!node) {
+          nodePanel.style.display = 'none';
+          return;
+        }
+        nodePanel.style.display = 'block';
+        panelBody.classList.remove('collapsed');
+        if (panelToggle) {
+          panelToggle.textContent = '▾';
+          panelToggle.setAttribute('aria-label', '折叠面板');
+        }
+        panelNodeName.textContent = node.id;
+
+        const tags = [sublayerLabel(node.sublayer), node.type].filter(Boolean);
+        panelTags.innerHTML = tags.map(t => `<span class="panel-tag">${t}</span>`).join('');
+
+        const related = collectRelatedIds(node);
+        panelCount.textContent = `${related.length} 个关联节点`;
+        panelRelatedList.innerHTML = related.length
+          ? related.map(id => renderNodeItem(id)).join('')
+          : '<div class="related-empty">暂无关联节点</div>';
+      };
+
+      const focusOnNode = (node) => {
+        const resolved = nodeMap.get(node.id) || node;
+        highlightNode = resolved;
+        updateHighlight();
+        updateNodePanel(resolved);
+        const distance = 100;
+        const distRatio = 1 + distance / Math.hypot(resolved.x || 0, resolved.y || 0, resolved.z || 0);
+        Graph.cameraPosition(
+          { x: (resolved.x || 0) * distRatio, y: (resolved.y || 0) * distRatio, z: (resolved.z || 0) * distRatio },
+          resolved,
+          3000
+        );
+        sugDiv.style.display = 'none';
+        searchInput.value = node.id;
+        searchClear.style.display = 'block';
+      };
+
+      panelRelatedList.addEventListener('click', e => {
+        const item = e.target.closest('.related-item');
+        if (!item) return;
+        e.stopPropagation();
+        const id = item.getAttribute('data-node-id');
+        const n = id && nodeMap.get(id);
+        if (n) focusOnNode(n);
+      });
+      panelRelatedList.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const item = e.target.closest('.related-item');
+        if (!item) return;
+        e.preventDefault();
+        const id = item.getAttribute('data-node-id');
+        const n = id && nodeMap.get(id);
+        if (n) focusOnNode(n);
+      });
+      const MAX_SUG = 50;
+
+      const clearSearch = () => {
+        searchInput.value = '';
+        searchClear.style.display = 'none';
+        sugDiv.innerHTML = '';
+        sugDiv.style.display = 'none';
+        highlightNode = null;
+        updateNodePanel(null);
+        updateHighlight();
+        const currentPos = Graph.cameraPosition();
+        Graph.cameraPosition(
+          { x: currentPos.x, y: currentPos.y, z: currentPos.z },
+          { x: 0, y: 0, z: 0 },
+          800
+        );
+      };
+
+      searchInput.addEventListener('input', e => {
+        const raw = e.target.value;
+        searchClear.style.display = raw ? 'block' : 'none';
+        const val = raw.toLowerCase().trim();
+        sugDiv.innerHTML = '';
+        if (!val) {
+          sugDiv.style.display = 'none';
+          highlightNode = null;
+          updateNodePanel(null);
+          updateHighlight();
+          return;
+        }
+
+        const matches = Array.from(nodeMap.keys())
+          .filter(id => id.toLowerCase().includes(val))
+          .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+          .slice(0, MAX_SUG);
+        if (!matches.length) {
+          sugDiv.style.display = 'none';
+          return;
+        }
+        sugDiv.style.display = 'block';
+        matches.forEach(id => {
+          const div = document.createElement('div');
+          div.className = 'item';
+          const node = nodeMap.get(id);
+          const type = node && node.type ? node.type : '';
+          const subLabel = node && node.sublayer ? sublayerLabel(node.sublayer) : '';
+          div.innerHTML = `<span class="id">${id}</span>${subLabel || type ? `<span class="type">${[subLabel, type].filter(Boolean).join(' · ')}</span>` : ''}`;
+          div.onclick = () => focusOnNode(node);
+          sugDiv.appendChild(div);
+        });
+      });
+
+      searchClear.addEventListener('click', e => { e.stopPropagation(); clearSearch(); });
+      searchInput.addEventListener('mousedown', e => e.stopPropagation());
+      searchClear.addEventListener('mousedown', e => e.stopPropagation());
+      sugDiv.addEventListener('mousedown', e => e.stopPropagation());
+      nodePanel.addEventListener('mousedown', e => e.stopPropagation());
+
+      const nodes = Array.from(nodeMap.values());
+      seedSingleSphere(nodes);
+
+      Graph.graphData({ nodes, links })
+           .nodeColor(n => colorScale(n.sublayer))
+           .nodeOpacity(NODE_OPACITY)
+           .nodeRelSize(5)
+           .nodeLabel('id')
+           .linkColor(l => linkStrokeColor(l))
+           .linkWidth(0)
+           .linkOpacity(LINK_OPACITY)
+           .numDimensions(3)
+           .onEngineTick(() => {
+             if (highlightNode && parentDashByKey.size) syncParentDashes();
+           })
+           .onNodeClick(node => focusOnNode(node))
+           .onBackgroundClick(clearSearch)
+           .onNodeDrag(node => {
+             cancelSpring(node.id);
+             dragAnchor.set(node.id, { x: node.x || 0, y: node.y || 0, z: node.z || 0 });
+           })
+           .onNodeDragEnd(node => {
+             const anchor = dragAnchor.get(node.id);
+             dragAnchor.delete(node.id);
+             if (!anchor) {
+               relayoutNode(node);
+               Graph.refresh();
+               return;
+             }
+             springBackNode(node, anchor);
+           });
+
+      const center = d3.forceCenter(0, 0, 0).strength(CENTER_HOLD);
+      Graph.d3Force('center', center);
+      const charge = Graph.d3Force('charge');
+      if (charge) charge.strength(CHARGE_HOLD);
+      const link = Graph.d3Force('link');
+      if (link) {
+        link
+          .distance(l => l.sameLayer ? LINK_SAME_END : LINK_CROSS_END)
+          .strength(l => l.sameLayer ? 0.9 : 0.75);
+      }
+
+      lockLayout(nodes, charge, center, link);
+      updateVisibility();
+      setTimeout(() => Graph.zoomToFit(800), 100);
+      setTimeout(() => syncParentDashes(), 400);
+    }).catch(err => console.error("加载错误:", err));
+  </script>
+</body>
+</html>
